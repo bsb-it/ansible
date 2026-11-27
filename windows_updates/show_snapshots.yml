@@ -16,7 +16,7 @@
         password: '{{ lookup("env", "VMWARE_PASSWORD") }}'
         validate_certs: false
         datacenter: "{{ datacenter_name }}"
-        folder: /
+        folder: "/{{ datacenter_name }}/vm"
         name: "{{ inventory_hostname_short }}"
       delegate_to: localhost
       register: snapshot_info
