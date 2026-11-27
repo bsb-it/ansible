@@ -1,33 +1,80 @@
+---
 # awx-backup.yml
+# Stoesst ein AWX-Backup ueber den awx-operator an und wartet auf den Abschluss.
+# Voraussetzungen: Credential "Kubernetes API Token" (Host, Token, CA base64),
+# Inventar "Lokal" (localhost, ansible_connection: local).
+
 - name: AWX-Backup per Operator anstossen
   hosts: localhost
   connection: local
   gather_facts: false
 
+  vars:
+    awx_namespace: awx
+    awx_deployment: awx
+    backup_name: awx-backup-migration
+
   tasks:
-    - name: AWXBackup-CR anlegen (Operator übernimmt den Dump)
+    - name: CA-Zertifikat dekodiert temporaer ablegen
+      ansible.builtin.copy:
+        content: "{{ k8s_ca_pem | b64decode }}"
+        dest: /tmp/k8s-ca.crt
+        mode: "0600"
+      no_log: true
+
+    - name: CA-Datei pruefen
+      ansible.builtin.command: head -1 /tmp/k8s-ca.crt
+      register: ca_check
+      changed_when: false
+
+    - name: CA-Datei-Inhalt melden
+      ansible.builtin.debug:
+        msg: "CA-Datei beginnt mit: {{ ca_check.stdout }}"
+      failed_when: "'BEGIN CERTIFICATE' not in ca_check.stdout"
+
+    - name: AWXBackup-CR anlegen
       kubernetes.core.k8s:
         state: present
+        api_version: awx.ansible.com/v1beta1
+        kind: AWXBackup
+        namespace: "{{ awx_namespace }}"
         definition:
-          apiVersion: awx.ansible.com/v1beta1
-          kind: AWXBackup
           metadata:
-            name: "awx-backup-{{ lookup('pipe', 'date +%Y%m%d-%H%M') }}"
-            namespace: awx
+            name: "{{ backup_name }}"
           spec:
-            deployment_name: awx
+            deployment_name: "{{ awx_deployment }}"
+        host: "{{ lookup('env', 'K8S_AUTH_HOST') }}"
+        api_key: "{{ lookup('env', 'K8S_AUTH_API_KEY') }}"
+        ca_cert: /tmp/k8s-ca.crt
+        validate_certs: true
+      no_log: true
 
     - name: Auf Abschluss des Backups warten
       kubernetes.core.k8s_info:
         api_version: awx.ansible.com/v1beta1
         kind: AWXBackup
-        namespace: awx
-        name: "awx-backup-{{ lookup('pipe', 'date +%Y%m%d-%H%M') }}"
-      register: awxbackup
+        namespace: "{{ awx_namespace }}"
+        name: "{{ backup_name }}"
+        host: "{{ lookup('env', 'K8S_AUTH_HOST') }}"
+        api_key: "{{ lookup('env', 'K8S_AUTH_API_KEY') }}"
+        ca_cert: /tmp/k8s-ca.crt
+        validate_certs: true
+      register: bk
+      no_log: true
       until:
-        - awxbackup.resources is defined
-        - awxbackup.resources | length > 0
-        - awxbackup.resources[0].status is defined
-        - awxbackup.resources[0].status.backupDirectory is defined
+        - bk.resources | default([]) | length > 0
+        - bk.resources[0].status is defined
+        - bk.resources[0].status.backupDirectory is defined
       retries: 60
       delay: 30
+
+    - name: Backup-Ergebnis melden
+      ansible.builtin.debug:
+        msg: >-
+          AWXBackup '{{ backup_name }}' abgeschlossen.
+          Backup-Verzeichnis im PVC: {{ bk.resources[0].status.backupDirectory }}
+
+    - name: Temporaere CA-Datei entfernen
+      ansible.builtin.file:
+        path: /tmp/k8s-ca.crt
+        state: absent
