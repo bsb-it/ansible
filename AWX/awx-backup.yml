@@ -1,0 +1,33 @@
+# awx-backup.yml
+- name: AWX-Backup per Operator anstossen
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: AWXBackup-CR anlegen (Operator übernimmt den Dump)
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: awx.ansible.com/v1beta1
+          kind: AWXBackup
+          metadata:
+            name: "awx-backup-{{ lookup('pipe', 'date +%Y%m%d-%H%M') }}"
+            namespace: awx
+          spec:
+            deployment_name: awx
+
+    - name: Auf Abschluss des Backups warten
+      kubernetes.core.k8s_info:
+        api_version: awx.ansible.com/v1beta1
+        kind: AWXBackup
+        namespace: awx
+        name: "awx-backup-{{ lookup('pipe', 'date +%Y%m%d-%H%M') }}"
+      register: awxbackup
+      until:
+        - awxbackup.resources is defined
+        - awxbackup.resources | length > 0
+        - awxbackup.resources[0].status is defined
+        - awxbackup.resources[0].status.backupDirectory is defined
+      retries: 60
+      delay: 30
