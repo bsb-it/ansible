@@ -1,8 +1,5 @@
 ---
-# Show all snaphots
-# Abarbeitung Seriell
-# 5 Server pro Schritt
-
+# Show all snapshots
 - name: Windows-Updates mit VMware-Snapshot
   hosts:
     - all
@@ -13,7 +10,7 @@
 
   tasks:
     - name: Gather snapshot information about the virtual machine in the given vCenter
-      community.vmware.vmware_guest_snapshot_info:
+      vmware.vmware.vm_snapshot_info:
         hostname: '{{ lookup("env", "VMWARE_HOST") }}'
         username: '{{ lookup("env", "VMWARE_USER") }}'
         password: '{{ lookup("env", "VMWARE_PASSWORD") }}'
@@ -23,7 +20,7 @@
         name: "{{ inventory_hostname_short }}"
       delegate_to: localhost
       register: snapshot_info
-      
+
     - name: print variable
       debug:
         msg: '{{ snapshot_info.guest_snapshots }}'
