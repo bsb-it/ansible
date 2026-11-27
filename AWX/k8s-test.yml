@@ -37,10 +37,15 @@
         validate_certs: true
       register: ns
       no_log: true
+      failed_when: false
+      changed_when: false
 
-    - name: Gefundene Namespaces ausgeben
+    - name: Fehlermeldung auswerten bzw. Namen aufzaehlen
       ansible.builtin.debug:
-        msg: "{{ ns.resources | map(attribute='metadata.name') | list | sort }}"
+        msg: >-
+          {{ ns.msg | default('OK: ' ~ (ns.resources | default([]) | length)
+          ~ ' Namespaces gefunden: '
+          ~ (ns.resources | default([]) | map(attribute='metadata.name') | list | sort)) }}
 
     - name: Temporaere CA-Datei entfernen
       ansible.builtin.file:
