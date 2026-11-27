@@ -28,9 +28,11 @@
         msg: "CA-Datei beginnt mit: {{ ca_check.stdout }}"
       failed_when: "'BEGIN CERTIFICATE' not in ca_check.stdout"
 
-    - name: Namespaces abfragen
+    - name: AWXBackups im Namespace awx abfragen
       kubernetes.core.k8s_info:
-        kind: Namespace
+        api_version: awx.ansible.com/v1beta1
+        kind: AWXBackup
+        namespace: awx
         host: "{{ lookup('env', 'K8S_AUTH_HOST') }}"
         api_key: "{{ lookup('env', 'K8S_AUTH_API_KEY') }}"
         ca_cert: /tmp/k8s-ca.crt
@@ -40,12 +42,12 @@
       failed_when: false
       changed_when: false
 
-    - name: Fehlermeldung auswerten bzw. Namen aufzaehlen
+    - name: Fehlermeldung auswerten bzw. Backups aufzaehlen
       ansible.builtin.debug:
         msg: >-
           {{ ns.msg | default('OK: ' ~ (ns.resources | default([]) | length)
-          ~ ' Namespaces gefunden: '
-          ~ (ns.resources | default([]) | map(attribute='metadata.name') | list | sort)) }}
+          ~ ' bestehende AWXBackups: '
+          ~ (ns.resources | default([]) | map(attribute='metadata.name') | list)) }}
 
     - name: Temporaere CA-Datei entfernen
       ansible.builtin.file:
