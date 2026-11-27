@@ -1,15 +1,32 @@
+---
+# k8s-test.yml
+# Testet den Zugriff auf die Kubernetes-API (minikube) mit dem
+# AWX-Credential "Kubernetes API Token".
+# Voraussetzung: Im Credential steht das CA-Zertifikat base64-kodiert
+# (erzeugt mit: base64 -w0 ~/.minikube/ca.crt).
+
 - name: Kubernetes-Zugriff testen
   hosts: localhost
   connection: local
   gather_facts: false
 
   tasks:
-    - name: CA-Zertifikat temporaer ablegen
+    - name: CA-Zertifikat dekodiert temporaer ablegen
       ansible.builtin.copy:
-        content: "{{ k8s_ca_pem }}"
+        content: "{{ k8s_ca_pem | b64decode }}"
         dest: /tmp/k8s-ca.crt
         mode: "0600"
       no_log: true
+
+    - name: CA-Datei pruefen
+      ansible.builtin.command: head -1 /tmp/k8s-ca.crt
+      register: ca_check
+      changed_when: false
+
+    - name: CA-Datei-Inhalt melden
+      ansible.builtin.debug:
+        msg: "CA-Datei beginnt mit: {{ ca_check.stdout }}"
+      failed_when: "'BEGIN CERTIFICATE' not in ca_check.stdout"
 
     - name: Namespaces abfragen
       kubernetes.core.k8s_info:
@@ -19,6 +36,13 @@
         ca_cert: /tmp/k8s-ca.crt
         validate_certs: true
       register: ns
+      no_log: true
 
-    - debug:
-        msg: "{{ ns.resources | map(attribute='metadata.name') | list }}"
+    - name: Gefundene Namespaces ausgeben
+      ansible.builtin.debug:
+        msg: "{{ ns.resources | map(attribute='metadata.name') | list | sort }}"
+
+    - name: Temporaere CA-Datei entfernen
+      ansible.builtin.file:
+        path: /tmp/k8s-ca.crt
+        state: absent
