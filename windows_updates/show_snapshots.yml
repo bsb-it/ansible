@@ -23,4 +23,4 @@
 
     - name: print variable
       debug:
-        msg: '{{ snapshot_info.guest_snapshots }}'
+        msg: '{{ snapshot_info.snapshots }}'
